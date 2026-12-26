@@ -1822,6 +1822,8 @@ function lyrics() {
           </div>` : '<div class="lyric-break" aria-hidden="true"></div>').join("")}</div>` : ""}</section>
       ${original ? `<section class="panel tool-panel lyric-detail" id="lyric-detail" aria-label="\u6B4C\u8BCD\u8BCD\u8BED\u62C6\u89E3" tabindex="-1">
         <h2>${token?.parts && !unpack ? "\u6574\u8BCD\u8BFB\u97F3" : "\u8BCD\u8BED\u62C6\u89E3"}</h2>
+        ${token?.parts ? `<div class="action-line">${audio(token.key, "\u6717\u8BFB\u8FD9\u4E2A\u8BCD")}
+          <span class="media-state">${speechStatus()}</span></div>` : ""}
         ${inferredReadingNote(annotation)}
         ${unpack ? `<div class="input-parts word-parts">${inputParts(token.parts, state.lyricPart, "lyric-part")}</div>
           ${hints ? `${pronunciationLesson(token.key, annotation)}
