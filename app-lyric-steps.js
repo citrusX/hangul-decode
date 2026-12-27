@@ -1175,7 +1175,33 @@ var letterMatching = ["onset", "vowel"].map((role) => ({
   pairs: letters[role].map((glyph) => ({ id: glyph, korean: glyph, match: romanizeJamo(role, glyph) || "\u7701\u7565\uFF08\u4E0D\u5199\uFF09" }))
 }));
 var meanings = (text) => new Set(text.split(/[、，,；;]/u).map((value) => value.trim()));
-function makeMatchingQuestion(groups2, eligible, previous, random = Math.random) {
+function spellingPairs(entries) {
+  return entries.flatMap(({ id, text, romanization, glossZh, theme }) => {
+    if (!romanization?.trim() || !glossZh?.trim()) return [];
+    const parts = tokenize(text);
+    if (!parts.length || parts.some((part) => !part.syllable)) return [];
+    return [{
+      id, match: romanization, gloss: glossZh, theme, syllableCount: parts.length,
+      korean: parts.map((part) => part.syllable.glyph).join("")
+    }];
+  });
+}
+
+function spelledSyllable({ onset, vowel, coda }) {
+  return compose(onset, vowel, coda ?? "");
+}
+
+function spellingAnswer(slots) {
+  if (!slots.length || slots.some((slot) => slot.coda === undefined)) return null;
+  const syllables = slots.map(spelledSyllable);
+  return syllables.every(Boolean) ? syllables.join("") : null;
+}
+
+function reviewItemKey({ type, id, source }) {
+  return `${type}:${source ?? "letters"}:${id}`;
+}
+
+function makeReviewQuestion(groups2, eligible, previous, random = Math.random) {
   const available = groups2.map((group2) => ({ ...group2, targets: group2.pairs.filter((pair) => eligible(group2.type, pair.id, group2.source)) })).filter((group2) => group2.targets.length);
   if (!available.length) return null;
   const pick = (items) => items[Math.floor(random() * items.length)];
@@ -1186,6 +1212,13 @@ function makeMatchingQuestion(groups2, eligible, previous, random = Math.random)
   const group = pick(alternatives.length ? alternatives : categories);
   const fresh = group.targets.filter((pair) => pair.id !== previous);
   const target = pick(fresh.length ? fresh : group.targets);
+  if (type === "spelling") {
+    return {
+      type, id: target.id, source: group.source, answer: target.korean,
+      prompt: target.match, gloss: target.gloss, syllableCount: target.syllableCount,
+      instruction: "根据罗马字和中文释义拼写韩文。每个音节选择初声、中声和收音。"
+    };
+  }
   const koreanPrompt = random() < 0.5;
   const side = koreanPrompt ? "match" : "korean";
   const answer = target[side];
@@ -2534,7 +2567,7 @@ function nounArtFor(word) {
 // ../../../../../../private/tmp/hangul-pages-release-tools/src/progress.js
 var key = "hangul-decode.v1";
 function loadProgress() {
-  const empty = { statuses: {}, lyricTexts: {}, favorites: [], reviewWords: [], lyricReview: [], attempts: 0, correct: 0, hints: true };
+  const empty = { statuses: {}, lyricTexts: {}, favorites: [], reviewWords: [], lyricReview: [], reviewItems: [], attempts: 0, correct: 0, hints: true };
   try {
     const saved2 = JSON.parse(localStorage.getItem(key));
     return saved2 ? { ...empty, ...saved2 } : empty;
@@ -2593,6 +2626,13 @@ var reviewPairs = (entries, field) => entries.filter((entry) => entry[field]).ma
 }));
 var vocabularyPairs = reviewPairs(words2, "glossZh");
 var wordReadingPairs = reviewPairs(words2, "romanization");
+const wordSpellingPairs = spellingPairs(words2);
+const practiceTypes = {
+  romanization: "罗马音 ↔ 韩字", spelling: "拼写", reading: "词语读音",
+  meaning: "韩语词 ↔ 中文释义", mixed: "混合"
+};
+const spellingRoles = ["onset", "vowel", "coda"];
+const spellingLabels = { onset: "初声（辅音）", vowel: "中声（元音）", coda: "收音（终声）" };
 var themeCounts = Object.fromEntries(Object.keys(wordThemes).map((theme) => [theme, words2.filter((word) => word.theme === theme).length]));
 var wordPageSize = 24;
 var app = document.querySelector("#app");
@@ -2629,6 +2669,9 @@ var state = {
   inputPart: 0,
   question: null,
   picked: -1,
+  answerCorrect: null,
+  spelling: null,
+  reviewListOpen: false,
   practiceType: "mixed",
   practiceScope: "all",
   practiceTheme: Object.keys(wordThemes)[0],
@@ -2923,20 +2966,119 @@ function vocabulary() {
 }
 function makeQuestion() {
   state.picked = -1;
+  state.answerCorrect = null;
   const lyricGroups = [
     { type: "reading", pairs: reviewPairs(progress.lyricReview, "romanization"), distractors: wordReadingPairs },
-    { type: "meaning", pairs: reviewPairs(progress.lyricReview, "glossZh"), distractors: vocabularyPairs }
+    { type: "meaning", pairs: reviewPairs(progress.lyricReview, "glossZh"), distractors: vocabularyPairs },
+    { type: "spelling", pairs: spellingPairs(progress.lyricReview) }
   ].map((group) => ({ ...group, source: "lyrics" }));
   const vocabularyGroups = [
     { type: "reading", pairs: wordReadingPairs },
-    { type: "meaning", pairs: vocabularyPairs }
-  ].map((group) => ({ ...group, source: "vocabulary", pairs: state.practiceScope === "theme" ? group.pairs.filter((pair) => pair.theme === state.practiceTheme) : group.pairs }));
-  const groups2 = state.practiceScope === "lyrics" ? lyricGroups : ["vocabulary", "theme"].includes(state.practiceScope) ? vocabularyGroups : [...letterMatching, ...vocabularyGroups, ...lyricGroups];
-  const selected = groups2.filter((group) => state.practiceType === "mixed" || state.practiceType === group.type);
-  const eligible = (type, id, source2) => state.practiceScope !== "review" || (source2 === "lyrics" ? progress.lyricReview.find((card) => card.id === id)?.missed?.includes(type) : type === "romanization" ? [1, 3].includes(statusFor(id)) : saved(id) || progress.reviewWords.includes(id));
-  state.question = makeMatchingQuestion(selected, eligible, state.lastPrompt);
+    { type: "meaning", pairs: vocabularyPairs },
+    { type: "spelling", pairs: wordSpellingPairs }
+  ].map((group) => ({ ...group, source: "vocabulary", pairs: state.practiceScope === "theme"
+    ? group.pairs.filter((pair) => pair.theme === state.practiceTheme) : group.pairs }));
+  const groups = state.practiceScope === "lyrics" ? lyricGroups
+    : ["vocabulary", "theme"].includes(state.practiceScope) ? vocabularyGroups
+      : [...letterMatching, ...vocabularyGroups, ...lyricGroups];
+  const selected = groups.filter((group) => state.practiceType === "mixed" || state.practiceType === group.type);
+  const pinned = new Set(progress.reviewItems.map(reviewItemKey));
+  function eligible(type, id, source) {
+    const manuallySaved = pinned.has(reviewItemKey({ type, id, source }));
+    if (state.practiceScope === "saved") return manuallySaved;
+    if (state.practiceScope !== "review" || manuallySaved) return true;
+    if (source === "lyrics") return progress.lyricReview.find((card) => card.id === id)?.missed?.includes(type);
+    if (type === "romanization") return [1, 3].includes(statusFor(id));
+    return saved(id) || progress.reviewWords.includes(id);
+  }
+  state.question = makeReviewQuestion(selected, eligible, state.lastPrompt);
   state.lastPrompt = state.question?.id ?? "";
+  state.spelling = state.question?.type === "spelling" ? {
+    slots: Array.from({ length: state.question.syllableCount }, () => ({})),
+    index: 0, role: "onset"
+  } : null;
 }
+
+function spellingBoard() {
+  const { slots, index, role } = state.spelling;
+  const done = state.answerCorrect !== null;
+  const current = slots[index];
+  return `<div class="spelling-slots" role="group" aria-label="拼写音节">
+    ${slots.map((slot, i) => {
+      const preview = spelledSyllable(slot) ?? [slot.onset, slot.vowel, slot.coda].filter(Boolean).join("");
+      return button("spelling-slot", i, preview ? ko(preview) : String(i + 1),
+        `class="spelling-slot" ${active2(i === index)} aria-label="第 ${i + 1} 个音节，${esc(preview || "未填写")}" ${done ? "disabled" : ""}`);
+    }).join("")}</div>
+    ${done ? "" : `<div class="spelling-editor">
+      <p class="media-state">第 ${index + 1} / ${slots.length} 个音节。没有收音时请选择「无收音」。</p>
+      <div class="scope-buttons" role="group" aria-label="选择字母位置">
+        ${spellingRoles.map((part) => button("spelling-role", part, spellingLabels[part], active2(part === role))).join("")}
+      </div>
+      <div class="spelling-keys" role="group" aria-label="${spellingLabels[role]}">
+        ${letters[role].map((glyph) => button("spelling-key", glyph, glyph ? ko(glyph) : "无收音",
+          `class="spelling-key${glyph ? "" : " spelling-key-empty"}" ${active2(current[role] === glyph)}`)).join("")}
+      </div>
+      <div class="action-line">${button("spelling-submit", "", "提交拼写",
+        `id="spelling-submit" class="primary" ${spellingAnswer(slots) === null ? "disabled" : ""}`)}</div>
+    </div>`}`;
+}
+
+function selectSpellingKey(glyph) {
+  const { slots, index, role } = state.spelling;
+  slots[index][role] = glyph;
+  if (role !== "coda") {
+    state.spelling.role = spellingRoles[spellingRoles.indexOf(role) + 1];
+    return ".spelling-key";
+  }
+  if (spellingAnswer(slots) !== null) return "#spelling-submit";
+  const next = slots.findIndex((slot, i) => i > index && spellingAnswer([slot]) === null);
+  const unfinished = next === -1 ? slots.findIndex((slot) => spellingAnswer([slot]) === null) : next;
+  state.spelling.index = unfinished;
+  state.spelling.role = spellingRoles.find((part) => slots[unfinished][part] === undefined);
+  return ".spelling-key";
+}
+
+function savedQuestionList() {
+  const items = progress.reviewItems;
+  return `<section class="panel tool-panel">
+    <div class="section-head"><h2>复习列表 <small>${items.length}</small></h2>
+      ${items.length ? button("toggle-review-list", "", state.reviewListOpen ? "收起" : "查看",
+        `class="text-btn" aria-expanded="${state.reviewListOpen}" aria-controls="saved-review-items"`) : ""}</div>
+    ${items.length ? `<div id="saved-review-items" ${state.reviewListOpen ? "" : "hidden"}>
+      <ul class="lyric-review-list">${items.map((item) => {
+        const word = item.source === "lyrics" ? progress.lyricReview.find((card) => card.id === item.id) : lexicon.get(item.id);
+        const label = practiceTypes[item.type];
+        const text = word?.text ?? item.id;
+        return `<li><span><strong>${ko(text)}</strong> <small>${label}</small></span>
+          ${button("remove-review-item", reviewItemKey(item), "移出", `class="text-btn" aria-label="移出 ${esc(text)} 的${label}练习"`)}</li>`;
+      }).join("")}</ul></div>` : '<p class="empty">练习时点「加入复习列表」，可在「我的复习列表」范围单独练习。</p>'}</section>`;
+}
+
+function removeReviewItem(key) {
+  progress.reviewItems = progress.reviewItems.filter((item) => reviewItemKey(item) !== key);
+  if (state.practiceScope === "saved" && state.question && reviewItemKey(state.question) === key) makeQuestion();
+}
+
+function recordReviewAnswer(correct) {
+  const { type, id, source } = state.question;
+  state.answerCorrect = correct;
+  progress.attempts++;
+  if (correct) progress.correct++;
+  if (source === "lyrics") {
+    const card = progress.lyricReview.find((entry) => entry.id === id);
+    const missed = card.missed ?? [];
+    card.missed = correct ? missed.filter((task) => task !== type) : [...new Set([...missed, type])];
+  } else if (type === "romanization") {
+    if (!correct) progress.statuses[id] = 3;
+    else if (!statusFor(id)) progress.statuses[id] = 1;
+  } else if (correct) {
+    progress.reviewWords = progress.reviewWords.filter((word) => word !== id);
+  } else if (!progress.reviewWords.includes(id)) {
+    progress.reviewWords.push(id);
+  }
+  save();
+}
+
 function review() {
   const q = state.question;
   const favorites = progress.favorites.map((id) => lexicon.get(id)).filter(Boolean);
@@ -2946,28 +3088,45 @@ function review() {
   const answerWord = lyricCard || q?.source === "vocabulary" && lexicon.get(q.id);
   const lettersAvailable = !["lyrics", "vocabulary", "theme"].includes(state.practiceScope);
   const choiceText = (value) => q.koreanPrompt ? esc(value) : ko(value);
+  const isPinned = q && progress.reviewItems.some((item) => reviewItemKey(item) === reviewItemKey(q));
+  const isSpelling = q?.type === "spelling";
+  const emptyMessage = {
+    saved: "这一题型的复习列表为空。切换到「全部题目」，再把想重练的题目加入列表。",
+    lyrics: "当前没有可练习的歌词词条。可从歌词详情加入词组。"
+  }[state.practiceScope] ?? "当前范围没有可练习的题目。可以切换到「全部题目」。";
   const progressCard = `<div class="progress-card"><div><span class="progress-icon" aria-hidden="true">\u2197</span>
     <span><small>\u5B57\u6BCD\u5B66\u4E60\u8FDB\u5EA6</small><strong>${seen()} <span>/ 40</span></strong></span></div>
     <progress aria-label="\u5DF2\u5F00\u59CB\u5B66\u4E60\u7684\u5B57\u6BCD" value="${seen()}" max="40"></progress></div>`;
-  return heading("\u8BC6\u522B\u4E0E\u5DE9\u56FA", '\u590D\u4E60\u7EC3\u4E60<span class="title-dot">\u3002</span>', "\u7EC3\u4E60\u7F57\u9A6C\u97F3\u4E0E\u97E9\u5B57\u3001\u97E9\u8BED\u5355\u8BCD\u4E0E\u4E2D\u6587\u91CA\u4E49\u7684\u53CC\u5411\u5339\u914D\u3002", progressCard) + `<div class="workspace tool-workspace"><section class="panel tool-panel practice">
-      <div class="section-head"><div><h2>\u5339\u914D\u6D4B\u8BD5</h2><p>\u7D2F\u8BA1\u7B54\u5BF9 ${progress.correct} / ${progress.attempts} \u9898</p></div>
+  return heading("\u8BC6\u522B\u4E0E\u5DE9\u56FA", '\u590D\u4E60\u7EC3\u4E60<span class="title-dot">\u3002</span>', "练习字母、词语读音、中文释义和韩语拼写。", progressCard) + `<div class="workspace tool-workspace"><section class="panel tool-panel practice">
+      <div class="section-head"><div><h2>考核练习</h2><p>\u7D2F\u8BA1\u7B54\u5BF9 ${progress.correct} / ${progress.attempts} \u9898</p></div>
         <select id="practice-scope" aria-label="\u7EC3\u4E60\u8303\u56F4"><option value="all">\u5168\u90E8\u9898\u76EE</option>
         <option value="review" ${state.practiceScope === "review" ? "selected" : ""}>\u5B66\u4E60\u4E2D\u3001\u9519\u9898\u53CA\u6536\u85CF</option>
+        <option value="saved" ${state.practiceScope === "saved" ? "selected" : ""}>我的复习列表（${progress.reviewItems.length}）</option>
         <option value="vocabulary" ${state.practiceScope === "vocabulary" ? "selected" : ""}>\u5E38\u7528\u8BCD ${words2.length.toLocaleString("zh-CN")}</option>
         <option value="theme" ${state.practiceScope === "theme" ? "selected" : ""}>\u6309\u8BCD\u6C47\u4E3B\u9898</option>
         <option value="lyrics" ${state.practiceScope === "lyrics" ? "selected" : ""}>\u6B4C\u8BCD\u8BCD\u7EC4</option></select></div>
       ${state.practiceScope === "theme" ? `<label class="practice-theme" for="practice-theme">\u8BCD\u6C47\u4E3B\u9898 <select id="practice-theme">
         ${Object.entries(wordThemes).map(([id, label]) => `<option value="${id}" ${id === state.practiceTheme ? "selected" : ""}>${label}\uFF08${themeCounts[id]}\uFF09</option>`).join("")}</select></label>` : ""}
-      <div class="scope-buttons">${Object.entries({ mixed: "\u6DF7\u5408", ...lettersAvailable ? { romanization: "\u7F57\u9A6C\u97F3 \u2194 \u97E9\u5B57" } : {}, reading: "\u8BCD\u8BED\u8BFB\u97F3", meaning: "\u97E9\u8BED\u8BCD \u2194 \u4E2D\u6587\u91CA\u4E49" }).map(([type, label]) => button("practice-type", type, label, active2(type === state.practiceType))).join("")}</div>
-      ${q ? `<p class="practice-instruction">${q.instruction}</p><div class="practice-prompt">${q.koreanPrompt ? ko(q.prompt) : esc(q.prompt)}</div>
-        <div class="answer-grid">${q.choices.map((choice, i) => button("answer", i, choiceText(choice), `class="answer
+      <div class="scope-buttons">${Object.entries(practiceTypes)
+        .filter(([type]) => lettersAvailable || type !== "romanization")
+        .map(([type, label]) => button("practice-type", type, label, active2(type === state.practiceType))).join("")}</div>
+      ${q ? `<div class="practice-question-head">
+          <p tabindex="-1" class="practice-instruction">${q.instruction}</p>
+          ${button("save-review-item", "", isPinned ? "✓ 已加入复习列表" : "＋ 加入复习列表",
+            `class="text-btn review-save" ${active2(isPinned)}`)}
+        </div><div class="practice-prompt">${q.koreanPrompt ? ko(q.prompt) : esc(q.prompt)}
+          ${isSpelling ? `<p class="spelling-gloss">${esc(q.gloss)}</p>` : ""}</div>
+        ${isSpelling ? spellingBoard() : `<div class="answer-grid">${q.choices.map((choice, i) => button("answer", i,
+          choiceText(choice), `class="answer
            ${state.picked >= 0 && choice === q.answer ? "correct" : ""}
-           ${state.picked === i && choice !== q.answer ? "incorrect" : ""}" ${state.picked >= 0 ? 'aria-disabled="true"' : ""}`)).join("")}</div>
-        ${state.picked >= 0 ? `<div class="action-line"><p role="status">${q.choices[state.picked] === q.answer ? "\u7B54\u5BF9\u4E86\uFF01" : `\u6B63\u786E\u7B54\u6848\u662F ${choiceText(q.answer)}\u3002\u5DF2\u52A0\u5165\u5F85\u590D\u4E60\u3002`}</p>
-          ${button("next", "", "\u4E0B\u4E00\u9898 \u2192", 'class="primary"')}</div>
-          ${answerWord ? `<p class="media-state">\u97E9\u5B57\u8BFB\u97F3 ${ko(answerWord.reading ?? answerWord.pronunciation)} \xB7 \u7F57\u9A6C\u5B57 ${esc(answerWord.romanization)} \xB7 ${esc(answerWord.glossZh)}</p>
-            <div class="action-line">${audio(answerWord.text, "\u542C\u8FD9\u4E2A\u8BCD")}</div>` : ""}` : ""}` : `<p class="empty">${state.practiceScope === "lyrics" ? "\u5F53\u524D\u6CA1\u6709\u53EF\u7EC3\u4E60\u7684\u6B4C\u8BCD\u8BCD\u6761\u3002\u53EF\u4ECE\u6B4C\u8BCD\u8BE6\u60C5\u52A0\u5165\u8BCD\u7EC4\u3002" : "\u5F53\u524D\u8303\u56F4\u6CA1\u6709\u53EF\u7EC3\u4E60\u7684\u9898\u76EE\u3002\u53EF\u4EE5\u5207\u6362\u5230\u300C\u5168\u90E8\u9898\u76EE\u300D\u3002"}</p>`}</section>
-      <div class="inspector"><section class="panel tool-panel"><h2>\u6B4C\u8BCD\u8BCD\u7EC4 <small>${progress.lyricReview.length}</small></h2>
+           ${state.picked === i && choice !== q.answer ? "incorrect" : ""}" ${state.picked >= 0 ? 'aria-disabled="true"' : ""}`)).join("")}</div>`}
+        ${state.answerCorrect !== null ? `<div class="action-line"><p role="status">${state.answerCorrect
+          ? "答对了！" : `正确答案是 ${choiceText(q.answer)}。已加入待复习。`}</p>
+          ${button("next", "", "下一题 →", 'class="primary"')}</div>
+          ${answerWord ? `<p class="media-state">韩字读音 ${ko(answerWord.reading ?? answerWord.pronunciation)} · 罗马字 ${esc(answerWord.romanization)} · ${esc(answerWord.glossZh)}</p>
+            <div class="action-line">${audio(answerWord.text, "听这个词")}</div>` : ""}` : ""}`
+        : `<p class="empty">${emptyMessage}</p>`}</section>
+      <div class="inspector">${savedQuestionList()}<section class="panel tool-panel"><h2>\u6B4C\u8BCD\u8BCD\u7EC4 <small>${progress.lyricReview.length}</small></h2>
         ${progress.lyricReview.length ? `<ul class="lyric-review-list">${progress.lyricReview.map((card) => `<li>
           <span><strong>${ko(card.text)}</strong> <small>${esc(card.romanization)}</small><span class="lyric-review-meaning">${esc(card.glossZh)}</span></span>
           ${button("remove-lyric-card", card.id, "\u79FB\u51FA", `class="text-btn" aria-label="\u79FB\u51FA ${esc(card.text)}"`)}</li>`).join("")}</ul>` : '<p class="empty">\u5728\u6B4C\u8BCD\u8BE6\u60C5\u91CC\u6DFB\u52A0\u8BCD\u8BED\uFF0C\u5C31\u80FD\u5728\u8FD9\u91CC\u590D\u4E60\u8BFB\u97F3\u548C\u4E2D\u6587\u610F\u601D\u3002</p>'}</section>
@@ -3472,34 +3631,68 @@ app.addEventListener("click", (event) => {
       break;
     case "remove-lyric-card":
       progress.lyricReview = progress.lyricReview.filter((card) => card.id !== value);
+      progress.reviewItems = progress.reviewItems.filter((item) => item.source !== "lyrics" || item.id !== value);
       if (state.question?.source === "lyrics" && state.question.id === value) makeQuestion();
+      save();
+      break;
+    case "toggle-review-list":
+      state.reviewListOpen = !state.reviewListOpen;
+      break;
+    case "save-review-item": {
+      if (!state.question) return;
+      const { type, id, source } = state.question;
+      const item = { type, id, source: source ?? "letters" };
+      const itemKey = reviewItemKey(item);
+      if (progress.reviewItems.some((entry) => reviewItemKey(entry) === itemKey)) {
+        removeReviewItem(itemKey);
+        say("已移出复习列表。");
+      } else {
+        progress.reviewItems.push(item);
+        say("已加入复习列表。");
+      }
+      save();
+      break;
+    }
+    case "remove-review-item":
+      removeReviewItem(value);
       save();
       break;
     case "next":
       makeQuestion();
-      focus = ".practice .answer";
+      focus = ".practice-instruction";
       break;
-    case "answer":
-      if (!state.question || state.picked >= 0) return;
-      state.picked = Number(value);
-      progress.attempts++;
-      const { choices, answer, type, id, source: source2 } = state.question;
-      const correct = choices[state.picked] === answer;
-      if (correct) progress.correct++;
-      if (source2 === "lyrics") {
-        const card = progress.lyricReview.find((entry) => entry.id === id);
-        const missed = card.missed ?? [];
-        card.missed = correct ? missed.filter((task) => task !== type) : [.../* @__PURE__ */ new Set([...missed, type])];
-      } else if (type === "romanization") {
-        if (!correct) progress.statuses[id] = 3;
-        else if (!statusFor(id)) progress.statuses[id] = 1;
-      } else if (correct) {
-        progress.reviewWords = progress.reviewWords.filter((word) => word !== id);
-      } else if (!progress.reviewWords.includes(id)) {
-        progress.reviewWords.push(id);
-      }
-      save();
+    case "spelling-slot": {
+      if (!state.spelling || state.answerCorrect !== null) return;
+      const index = Number(value);
+      if (!state.spelling.slots[index]) return;
+      state.spelling.index = index;
+      state.spelling.role = spellingRoles.find((role) => state.spelling.slots[index][role] === undefined) ?? "onset";
       break;
+    }
+    case "spelling-role":
+      if (!state.spelling || state.answerCorrect !== null || !spellingRoles.includes(value)) return;
+      state.spelling.role = value;
+      break;
+    case "spelling-key":
+      if (!state.spelling || state.answerCorrect !== null || !letters[state.spelling.role].includes(value)) return;
+      focus = selectSpellingKey(value);
+      break;
+    case "spelling-submit": {
+      if (!state.spelling || state.answerCorrect !== null) return;
+      const answer = spellingAnswer(state.spelling.slots);
+      if (answer === null) return;
+      recordReviewAnswer(answer === state.question.answer);
+      focus = '.practice [data-action="next"]';
+      break;
+    }
+    case "answer": {
+      const choices = state.question?.choices;
+      const picked = Number(value);
+      if (!choices || !Object.hasOwn(choices, picked) || state.answerCorrect !== null) return;
+      state.picked = picked;
+      recordReviewAnswer(choices[picked] === state.question.answer);
+      break;
+    }
     default:
       return;
   }
@@ -3524,6 +3717,7 @@ app.addEventListener("change", ({ target }) => {
       break;
     case "practice-scope":
       state.practiceScope = target.value;
+      if (target.value === "saved") state.reviewListOpen = false;
       if (["lyrics", "vocabulary", "theme"].includes(target.value) && state.practiceType === "romanization") state.practiceType = "mixed";
       makeQuestion();
       break;

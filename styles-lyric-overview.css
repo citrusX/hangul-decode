@@ -265,6 +265,27 @@ input { width: 100%; min-width: 0; min-height: 42px; border-radius: 8px; border:
 .pronunciation h3 span { margin-left: 5px; color: var(--purple); }
 .practice-instruction { margin: 12px 0 4px; color: var(--muted); }
 .practice-prompt { background: var(--lavender); color: var(--purple-dark); padding: 12px; text-align: center; font-size: clamp(1.85rem, 5vw, 2.8rem); font-weight: 760; border-radius: 10px; overflow-wrap: anywhere; }
+.practice-question-head {
+  display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between;
+  gap: 4px 12px; margin-block: 10px 6px;
+}
+.practice-question-head .practice-instruction { margin: 0; }
+.review-save { white-space: nowrap; }
+.review-save[aria-pressed="true"] { color: var(--green); background: var(--mint); }
+.spelling-gloss { color: var(--ink); font-size: 1rem; font-weight: 600; }
+.spelling-slots { display: flex; flex-wrap: wrap; gap: 7px; margin-block: 12px; }
+.spelling-slot, .spelling-key {
+  min-width: 0; min-height: 44px; border: 1px solid #e0d7ed; border-radius: 9px;
+  background: #faf8fe; color: var(--ink); font-weight: 700;
+}
+.spelling-slot { min-width: 48px; padding-inline: 9px; font-size: 1.4rem; }
+.spelling-slot[aria-pressed="true"], .spelling-key[aria-pressed="true"] {
+  border-color: var(--purple); background: var(--lavender); color: var(--purple-dark);
+}
+.spelling-keys { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 5px; }
+.spelling-key { font-size: 1.2rem; }
+.spelling-key-empty { grid-column: span 2; font-size: .95rem; }
+.practice .primary:disabled { opacity: .55; }
 .answer-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
 .answer { min-height: 52px; border: 1px solid #e0d7ed; border-radius: 9px; background: #faf8fe; font-size: 1.35rem; font-weight: 700; }
 .answer:hover { background: var(--lavender); }
