@@ -179,27 +179,7 @@ function compareSounds(original, reading) {
   });
 }
 
-// ../../../../../../private/tmp/hangul-pages-release-tools/src/core/lyric-import.js
-var lyricLimit = 6e3;
-var lyricFileLimit = 64 * 1024;
-function readLyricText(bytes, filename) {
-  if (!/\.(txt|lrc)$/i.test(filename)) throw new Error("\u8BF7\u9009\u62E9 TXT \u6216 LRC \u6587\u672C\u6587\u4EF6\u3002");
-  if (bytes.byteLength > lyricFileLimit) throw new Error("\u6B4C\u8BCD\u6587\u4EF6\u4E0D\u80FD\u8D85\u8FC7 64 KB\u3002");
-  let text;
-  try {
-    text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-  } catch {
-    throw new Error("\u8BF7\u5148\u628A\u6587\u4EF6\u53E6\u5B58\u4E3A UTF-8 \u7F16\u7801\u7684 TXT \u6216 LRC\u3002");
-  }
-  if (/\u0000/u.test(text)) throw new Error("\u6587\u4EF6\u5305\u542B\u65E0\u6548\u7684\u6587\u672C\u5B57\u7B26\u3002");
-  text = text.replace(/\r\n?/g, "\n");
-  if (/\.lrc$/i.test(filename)) {
-    text = text.split("\n").filter((line) => !/^\s*\[(?:ar|al|ti|au|by|offset|re|ve|length|id):[^\]]*\]\s*$/i.test(line)).map((line) => line.replace(/^\s*(?:\[\d+:\d{2}(?:[.:]\d{1,3})?\])+\s*/, "")).join("\n");
-  }
-  if (!text.trim()) throw new Error("\u8FD9\u4E2A\u6587\u4EF6\u6CA1\u6709\u53EF\u5206\u6790\u7684\u6B4C\u8BCD\u6587\u672C\u3002");
-  if (text.length > lyricLimit) throw new Error("\u6B4C\u8BCD\u6B63\u6587\u6700\u591A 6000 \u5B57\u7B26\uFF0C\u8BF7\u9009\u53D6\u8981\u5B66\u4E60\u7684\u6BB5\u843D\u3002");
-  return text;
-}
+const lyricLimit = 6000;
 
 // ../../../../../../private/tmp/hangul-pages-release-tools/src/data/pronunciation-steps.js
 var pronunciationSteps = {
@@ -2646,8 +2626,7 @@ var state = {
   lyricInlineOpen: false,
   lyricDraft: void 0,
   glossDraft: void 0,
-  importMessage: "",
-  page: "letters",
+  page: location.hash === "#guide" ? "guide" : "letters",
   letterOpen: false,
   role: "onset",
   letter: "\u3131",
@@ -2678,7 +2657,7 @@ var state = {
   lastPrompt: ""
 };
 var romanizationSource = "https://www.korean.go.kr/front_eng/roman/roman_01.do";
-var pages = { letters: "\u5B57\u6BCD", build: "\u62FC\u5B57", words: "\u8BCD\u6C47", sounds: "\u97F3\u53D8", review: "\u590D\u4E60", lyrics: "\u6B4C\u8BCD" };
+var pages = { letters: "\u5B57\u6BCD", build: "\u62FC\u5B57", words: "\u8BCD\u6C47", sounds: "\u97F3\u53D8", review: "\u590D\u4E60", lyrics: "\u6B4C\u8BCD", guide: "指南" };
 var statuses = ["\u672A\u5B66", "\u5B66\u4E60\u4E2D", "\u5DF2\u638C\u63E1", "\u5F85\u590D\u4E60"];
 var statusMarks = ["\u25CB", "\u25D1", "\u2713", "\u21BA"];
 var esc = (value) => String(value).replace(/[&<>"']/g, (char) => ({
@@ -2719,7 +2698,7 @@ function shell(content) {
     <nav aria-label="\u4E3B\u5BFC\u822A">${Object.entries(pages).map(([page, label], i) => button(
     "page",
     page,
-    `<span class="nav-icon" aria-hidden="true">${["\u25A6", "\u229E", "\u25A4", "\u21C4", "\u21BB", "\u266A"][i]}</span>${label}`,
+    `<span class="nav-icon" aria-hidden="true">${["\u25A6", "\u229E", "\u25A4", "\u21C4", "\u21BB", "\u266A", "ⓘ"][i]}</span>${label}`,
     `class="nav-tab" ${state.page === page ? 'aria-current="page"' : ""}`
   )).join("")}</nav>
     ${button("hints", "", `<span class="switch-track" aria-hidden="true"></span><span>\u5B66\u4E60\u63D0\u793A</span>`, `class="hint-toggle" ${active2(progress.hints)}`)}
@@ -3266,21 +3245,6 @@ function pronunciationLesson(original, annotation, syllableDetail, connectedDeta
       ${connectedDetails}</li>
     </ol>`;
 }
-var importVersion = 0;
-async function importLyricFile(file) {
-  const version = ++importVersion;
-  try {
-    if (file.size > lyricFileLimit) throw new Error("\u6B4C\u8BCD\u6587\u4EF6\u4E0D\u80FD\u8D85\u8FC7 64 KB\u3002");
-    const text = readLyricText(await file.arrayBuffer(), file.name);
-    if (version !== importVersion) return;
-    state.lyricDraft = text;
-    state.importMessage = "\u5DF2\u8BFB\u53D6\u6587\u4EF6\u3002\u8BF7\u6838\u5BF9\u4E0B\u65B9\u6B4C\u8BCD\uFF0C\u518D\u70B9\u300C\u4FDD\u5B58\u5E76\u5206\u6790\u300D\u3002";
-  } catch (error) {
-    if (version !== importVersion) return;
-    state.importMessage = error.message;
-  }
-  if (state.page === "lyrics") render();
-}
 function lyricDetail(token, line, inline) {
   const part = token?.parts?.[state.lyricPart]?.syllable;
   const annotation = token?.annotation;
@@ -3353,16 +3317,15 @@ function lyrics() {
     "\u9010\u884C\u8BA4\u8BFB",
     '\u6B4C\u8BCD\u5B66\u4E60<span class="title-dot">\u3002</span>',
     "\u70B9\u9009\u6B4C\u8BCD\u4E2D\u7684\u8BCD\uFF0C\u67E5\u770B\u8BFB\u97F3\u548C\u4E2D\u6587\u91CA\u4E49\uFF0C\u4E5F\u53EF\u4EE5\u52A0\u5165\u590D\u4E60\u3002"
-  ) + `<div class="${original ? "workspace tool-workspace lyric-workspace" : "lyric-upload-only"}"><section class="panel tool-panel lyric-sheet">
-      <h2>\u5BFC\u5165\u6B4C\u8BCD</h2>
+  ) + `<div class="${original ? "workspace tool-workspace lyric-workspace" : "lyric-paste-only"}"><section class="panel tool-panel lyric-sheet">
+      <h2>粘贴歌词</h2>
       <form id="lyric-form" method="post">
-        <div class="lyric-import"><label for="lyric-file">\u9009\u62E9\u672C\u5730\u6B4C\u8BCD\u6587\u4EF6\uFF08UTF-8 TXT \u6216 LRC\uFF09</label>
-          <input id="lyric-file" type="file" accept=".txt,.lrc,text/plain">
-          <p class="media-state">\u6B4C\u8BCD\u5728\u6B64\u6D4F\u89C8\u5668\u4E2D\u4FDD\u5B58\u548C\u5206\u6790\u3002LRC \u6309\u6B4C\u8BCD\u884C\u8BFB\u53D6\u3002</p>
-          ${state.importMessage ? `<p role="status">${esc(state.importMessage)}</p>` : ""}</div>
-        <label for="lyric-input">\u4E5F\u53EF\u4EE5\u7C98\u8D34\u6B4C\u8BCD</label>
-        <textarea id="lyric-input" name="lyrics" rows="6" maxlength="${lyricLimit}" spellcheck="false" placeholder="\u6BCF\u884C\u4E00\u6BB5\u6B4C\u8BCD\u2026">${esc(state.lyricDraft ?? original)}</textarea>
-        <button class="primary" type="submit">\u4FDD\u5B58\u5E76\u5206\u6790</button></form>
+        <label for="lyric-input">歌词正文</label>
+        <textarea id="lyric-input" name="lyrics" rows="6" maxlength="${lyricLimit}" spellcheck="false"
+          aria-describedby="lyric-paste-note" placeholder="在这里粘贴韩文歌词，每段按原文换行。">${esc(state.lyricDraft ?? original)}</textarea>
+        <p id="lyric-paste-note" class="media-state">原文由你粘贴提供，最多 6000 字符。歌词在当前浏览器中保存和分析。</p>
+        <div class="action-line"><button class="primary" type="submit">保存并分析</button></div>
+      </form>
       ${original ? `<div id="lyric-lines" class="lyric-lines" tabindex="-1" aria-label="\u9010\u884C\u6B4C\u8BCD">
         ${lines.map((item, index) => lyricLineContent(item, index, inline, detail)).join("")}</div>` : ""}</section>
       ${inline ? "" : detail}</div>`;
@@ -3388,7 +3351,90 @@ function resetLyricSelection() {
   state.lyricInlineOpen = false;
   state.glossDraft = void 0;
 }
-var views = { letters: atlas, build: builder, words: vocabulary, review, lyrics, sounds };
+function guide() {
+  const open = (page, label) => button("page", page, label, 'class="text-btn guide-link"');
+  return heading(
+    "Hangul Decode",
+    '使用指南<span class="title-dot">。</span>',
+    "第一次学韩文，可以先用一个字母找到一个词。也可以直接粘贴想学的歌词。"
+  ) + `<div class="guide-content">
+    <section class="panel tool-panel guide-start" aria-labelledby="guide-start-title">
+      <div>
+        <h2 id="guide-start-title">第一次打开，从字母找到一个词</h2>
+        <ol>
+          <li>进入「字母」，点 ${ko("ㄱ")}。字母卡上的 <strong>g</strong> 是这里显示的罗马字。</li>
+          <li>在「组合音节」点 ${ko("가")}，然后在「真实词汇」找 ${ko("가방")}（包）。</li>
+          <li>打开词条，点 ${ko("방")} 看它由 ${ko("ㅂ")}、${ko("ㅏ")}、${ko("ㅇ")} 组成。再点「返回组合」，继续看其他词。</li>
+        </ol>
+        ${button("page", "letters", "打开字母图谱 →", 'class="primary"')}
+      </div>
+      <p class="guide-example" aria-label="从字母到词再拆字">${ko("ㄱ")}<span aria-hidden="true">→</span>${ko("가")}<span aria-hidden="true">→</span>${ko("가방")}<span aria-hidden="true">→</span>${ko("방")}</p>
+    </section>
+    <div class="guide-grid">
+      <section class="panel tool-panel">
+        <h2>拼字与拆字</h2>
+        <p>进入「拼字」，依次选初声（开头的辅音）、中声（元音）和终声（收音）。试试 ${ko("ㅎ")} ＋ ${ko("ㅏ")} ＋ ${ko("ㄴ")}，组合结果是 ${ko("한")}。音节没有终声时，选「无收音」。</p>
+        <p>想倒过来拆字，在「输入并拆字」填 ${ko("한글")}，点「拆解」后逐个选音节。</p>
+        ${open("build", "打开拼字 →")}
+      </section>
+      <section class="panel tool-panel">
+        <h2>查词与记词</h2>
+        <p>进入「词汇」，按主题浏览本站精选的 <strong>${words2.length.toLocaleString("zh-CN")} 个常用词</strong>，或用韩文、中文搜索。点进词条看释义、标音和逐字结构，点「听发音」可朗读。</p>
+        <p>想留住某个词，可以在词条详情点「收藏」。之后在「复习」页的「收藏词汇」里找它。</p>
+        ${open("words", "打开词汇 →")}
+      </section>
+      <section class="panel tool-panel">
+        <h2>看懂音变</h2>
+        <p>进入「音变」，先选一条规律，读「什么时候发生」和「字母怎么变」，再点例词。橙色标原写法里受影响的字母，绿色标实际读音里变化后的字母。</p>
+        <p>罗马字用于辅助认读。想看具体哪些音发生变化，优先对照两边的韩字。</p>
+        ${open("sounds", "打开音变 →")}
+      </section>
+      <section class="panel tool-panel">
+        <h2>用自己的歌词练习</h2>
+        <p>进入「歌词」，把想学的韩文贴进「歌词正文」，点「保存并分析」。也可以先复制这句练习：${ko("오늘은 책을 읽어요.")}</p>
+        <p>点任一韩语词。竖屏在词所在行下方看详情，横屏在右侧看。可以朗读、看韩字读音和罗马字。有音变时，详细说明会列出原逐字读法、音变后整词读音及原因。</p>
+        <p>核对或补填中文释义后，点「加入歌词词组」，就能在复习里练这个词。标为「规则推读」的读音是根据拼写估计的，演唱时可能不同。</p>
+        ${open("lyrics", "打开歌词 →")}
+      </section>
+      <section class="panel tool-panel">
+        <h2>复习与保存题目</h2>
+        <p>进入「复习」，先选范围，例如「全部题目」「按词汇主题」或「歌词词组」，再选字母匹配、拼写、词语读音、中文释义匹配或混合练习。</p>
+        <p>做拼写题时，根据罗马字和中文释义逐个拼音节。每个音节都要确定收音，没有就选「无收音」。提交前可以点回任意音节修改。</p>
+        <p>遇到想重练的题，点「加入复习列表」。之后在范围里选「我的复习列表」即可集中练习。</p>
+        ${open("review", "打开复习 →")}
+      </section>
+      <section class="panel tool-panel">
+        <h2>学习提示与记录</h2>
+        <p>顶部的「学习提示」默认开启，会显示更多罗马字、标音和音变说明。关掉后可以先试着自己读，字母首页的罗马字和题目仍会显示。</p>
+        <p>歌词、收藏和复习记录保存在当前浏览器。换设备或换浏览器后，记录仍留在原浏览器里。清除网站数据会移除这些记录。朗读使用设备提供的韩语语音。</p>
+      </section>
+    </div>
+    <section class="panel tool-panel guide-sources" aria-labelledby="guide-sources-title">
+      <h2 id="guide-sources-title">学习素材来源与收录范围</h2>
+      <dl class="guide-source-list">
+        <div>
+          <dt>常用词库</dt>
+          <dd>目前收录 <strong>${words2.length.toLocaleString("zh-CN")} 个词条，分为 ${Object.keys(wordThemes).length} 个学习主题</strong>。这是 Hangul Decode 从学习资料中挑选整理的词库。选词参考韩国国立国语院 2003 年发布的《韩国语学习用词汇表》（原表 5,965 词，韩国公共著作物许可 KOGL 第 1 类）。词条和标音主要来自该院《韩国语基础词典》。中文释义包含本站编写的简释和从韩汉词典摘录、缩写的释义。引用及改编的词典文本采用 CC BY-SA 2.0 KR，具体词条的出处可在词汇详情查看。</dd>
+          <dd class="guide-source-links"><a href="https://www.korean.go.kr/front/etcData/etcDataView.do?etc_seq=71&amp;mn_id=207" target="_blank" rel="noopener noreferrer">韩国语学习用词汇表 ↗</a>
+            <a href="https://krdict.korean.go.kr/chn/mainAction" target="_blank" rel="noopener noreferrer">韩国语基础词典 · 韩汉版 ↗</a>
+            <a href="https://krdict.korean.go.kr/chn/kboardPolicy/copyRightTermsInfo" target="_blank" rel="noopener noreferrer">词典版权声明 ↗</a>
+            <a href="https://creativecommons.org/licenses/by-sa/2.0/kr/" target="_blank" rel="noopener noreferrer">CC BY-SA 2.0 KR ↗</a></dd>
+        </div>
+        <div>
+          <dt>字母、读音与音变</dt>
+          <dd>字母图谱展示 ${letters.onset.length + letters.vowel.length} 个现代韩文字母形式，包括 ${letters.onset.length} 个初声和 ${letters.vowel.length} 个中声。整词罗马字按韩国国立国语院的《韩国语罗马字表记法》整理，音变说明参考该院《标准发音法》。网页使用设备提供的韩语合成语音朗读。</dd>
+          <dd class="guide-source-links"><a href="${readingSource}" target="_blank" rel="noopener noreferrer">标准发音法 ↗</a>
+            <a href="${romanizationSource}" target="_blank" rel="noopener noreferrer">韩国语罗马字表记法 ↗</a></dd>
+        </div>
+        <div>
+          <dt>歌词和练习文本</dt>
+          <dd>歌词原文由你粘贴提供，指南里的练习句由本站编写。歌词中的中文释义来自本地词表、规则推断或你手动填写的内容。超出词库覆盖范围的词，网页仍可尝试按拼写推读。没有合适的中文释义时，可以自己补填。</dd>
+        </div>
+      </dl>
+    </section>
+  </div>`;
+}
+var views = { letters: atlas, build: builder, words: vocabulary, review, lyrics, sounds, guide };
 var mobile = () => matchMedia("(max-width: 760px)").matches;
 var lyricPortrait = matchMedia("(orientation: portrait)");
 lyricPortrait.addEventListener("change", () => {
@@ -3402,6 +3448,11 @@ function save() {
   }
 }
 function render({ focus, previous = document.activeElement } = {}) {
+  if (state.page === "guide" && location.hash !== "#guide") {
+    history.replaceState(null, "", "#guide");
+  } else if (state.page !== "guide" && location.hash === "#guide") {
+    history.replaceState(null, "", location.pathname + location.search);
+  }
   const isButton = previous?.matches("button[data-action]");
   const key2 = isButton && previous.dataset;
   const currentId = previous?.id;
@@ -3451,6 +3502,12 @@ function runLookup(query) {
   state.page = "words";
   state.listOnly = true;
 }
+window.addEventListener("hashchange", () => {
+  if (location.hash !== "#guide" || state.page === "guide") return;
+  state.page = "guide";
+  render({ focus: "#main" });
+  window.scrollTo(0, 0);
+});
 app.addEventListener("click", (event) => {
   const control = event.target.closest("button[data-action]");
   if (!control) return;
@@ -3701,9 +3758,6 @@ app.addEventListener("click", (event) => {
 });
 app.addEventListener("change", ({ target }) => {
   switch (target.id) {
-    case "lyric-file":
-      if (target.files[0]) void importLyricFile(target.files[0]);
-      return;
     case "position":
       state.position = target.value;
       break;
@@ -3733,9 +3787,7 @@ app.addEventListener("change", ({ target }) => {
 app.addEventListener("input", ({ target }) => {
   if (target.id === "lyric-gloss") state.glossDraft = target.value;
   if (target.id !== "lyric-input") return;
-  importVersion++;
   state.lyricDraft = target.value;
-  state.importMessage = "";
 });
 app.addEventListener("submit", (event) => {
   event.preventDefault();
@@ -3762,8 +3814,6 @@ app.addEventListener("submit", (event) => {
     const text = form.get("lyrics").slice(0, lyricLimit);
     progress.lyricTexts.custom = text.trim() ? text : "";
     state.lyricDraft = void 0;
-    importVersion++;
-    state.importMessage = "";
     resetLyricSelection();
     save();
     render({ focus: text.trim() ? "#lyric-lines" : "#lyric-input" });
