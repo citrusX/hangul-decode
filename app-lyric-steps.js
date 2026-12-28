@@ -1,3 +1,5 @@
+import { basicInitials, basicVowels, cardTopics, cardWords, wordCardLevel } from "./recognition-cards.js";
+
 // ../../../../../../private/tmp/hangul-pages-release-tools/src/core/hangul.js
 var onsets = [..."\u3131\u3132\u3134\u3137\u3138\u3139\u3141\u3142\u3143\u3145\u3146\u3147\u3148\u3149\u314A\u314B\u314C\u314D\u314E"];
 var vowels = [..."\u314F\u3150\u3151\u3152\u3153\u3154\u3155\u3156\u3157\u3158\u3159\u315A\u315B\u315C\u315D\u315E\u315F\u3160\u3161\u3162\u3163"];
@@ -2547,7 +2549,7 @@ function nounArtFor(word) {
 // ../../../../../../private/tmp/hangul-pages-release-tools/src/progress.js
 var key = "hangul-decode.v1";
 function loadProgress() {
-  const empty = { statuses: {}, lyricTexts: {}, favorites: [], reviewWords: [], lyricReview: [], reviewItems: [], attempts: 0, correct: 0, hints: true };
+  const empty = { statuses: {}, lyricTexts: {}, favorites: [], reviewWords: [], lyricReview: [], reviewItems: [], recognizedCards: [], attempts: 0, correct: 0, hints: true };
   try {
     const saved2 = JSON.parse(localStorage.getItem(key));
     return saved2 ? { ...empty, ...saved2 } : empty;
@@ -2617,6 +2619,7 @@ var themeCounts = Object.fromEntries(Object.keys(wordThemes).map((theme) => [the
 var wordPageSize = 24;
 var app = document.querySelector("#app");
 var progress = loadProgress();
+const linkedPages = { "#guide": "guide", "#cards": "cards" };
 var state = {
   soundRule: soundRules[0].id,
   soundExample: soundRules[0].examples[0],
@@ -2626,7 +2629,8 @@ var state = {
   lyricInlineOpen: false,
   lyricDraft: void 0,
   glossDraft: void 0,
-  page: location.hash === "#guide" ? "guide" : "letters",
+  page: linkedPages[location.hash] ?? "letters",
+  recognition: { mode: "letters", letterLevel: "all", wordLevel: "all", topic: "all", index: 0, flipped: false },
   letterOpen: false,
   role: "onset",
   letter: "\u3131",
@@ -2657,7 +2661,16 @@ var state = {
   lastPrompt: ""
 };
 var romanizationSource = "https://www.korean.go.kr/front_eng/roman/roman_01.do";
-var pages = { letters: "\u5B57\u6BCD", build: "\u62FC\u5B57", words: "\u8BCD\u6C47", sounds: "\u97F3\u53D8", review: "\u590D\u4E60", lyrics: "\u6B4C\u8BCD", guide: "指南" };
+const pages = {
+  letters: { label: "字母", icon: "▦" },
+  cards: { label: "认字卡", icon: "▣" },
+  words: { label: "词汇", icon: "▤" },
+  sounds: { label: "音变", icon: "⇄" },
+  review: { label: "复习", icon: "↻" },
+  lyrics: { label: "歌词", icon: "♪" },
+  build: { label: "拼字", icon: "⊞" },
+  guide: { label: "指南", icon: "ⓘ" }
+};
 var statuses = ["\u672A\u5B66", "\u5B66\u4E60\u4E2D", "\u5DF2\u638C\u63E1", "\u5F85\u590D\u4E60"];
 var statusMarks = ["\u25CB", "\u25D1", "\u2713", "\u21BA"];
 var esc = (value) => String(value).replace(/[&<>"']/g, (char) => ({
@@ -2681,12 +2694,12 @@ var say = (message, visible = false) => {
 function button(action, value, content, attributes = "") {
   return `<button type="button" data-action="${action}" data-value="${esc(value)}" ${attributes}>${content}</button>`;
 }
-function audio(text, label = "\u542C\u53D1\u97F3") {
+function audio(text, label = "\u542C\u53D1\u97F3", accessibleLabel = `${label} ${text}`) {
   return button(
     "speak",
     text,
     `<span aria-hidden="true">\u25D6))</span> ${label}`,
-    `class="audio" aria-label="${label} ${esc(text)}" ${voice() ? "" : "disabled"}`
+    `class="audio" aria-label="${esc(accessibleLabel)}" ${voice() ? "" : "disabled"}`
   );
 }
 function speechStatus() {
@@ -2694,17 +2707,17 @@ function speechStatus() {
 }
 function shell(content) {
   return `<header class="site-header"><div class="header-inner">
-    ${button("page", "letters", '<span class="brand-icon" lang="ko">\uD55C</span><span>Hangul<span class="brand-accent">Decode</span><small>\u97E9\u97F3\u62C6\u89E3</small></span>', 'class="brand" aria-label="Hangul Decode \u5B57\u6BCD\u9996\u9875"')}
-    <nav aria-label="\u4E3B\u5BFC\u822A">${Object.entries(pages).map(([page, label], i) => button(
+    ${button("page", "letters", '<img class="brand-icon" src="./gasadecode-mark.png" alt="" width="48" height="48"><span>Gasa<span class="brand-accent">Decode</span><small>歌词拆解</small></span>', 'class="brand" aria-label="GasaDecode 字母首页"')}
+    <nav aria-label="\u4E3B\u5BFC\u822A">${Object.entries(pages).map(([page, { label, icon }]) => button(
     "page",
     page,
-    `<span class="nav-icon" aria-hidden="true">${["\u25A6", "\u229E", "\u25A4", "\u21C4", "\u21BB", "\u266A", "ⓘ"][i]}</span>${label}`,
+    `<span class="nav-icon" aria-hidden="true">${icon}</span>${label}`,
     `class="nav-tab" ${state.page === page ? 'aria-current="page"' : ""}`
   )).join("")}</nav>
     ${button("hints", "", `<span class="switch-track" aria-hidden="true"></span><span>\u5B66\u4E60\u63D0\u793A</span>`, `class="hint-toggle" ${active2(progress.hints)}`)}
     </div></header>
     <main id="main" tabindex="-1">${content}</main>
-    <footer class="site-footer"><div><strong>Hangul Decode</strong><span>\u97E9\u97F3\u62C6\u89E3 \xB7 \u5B66\u4E60\u8BB0\u5F55\u4FDD\u5B58\u5728\u6B64\u6D4F\u89C8\u5668</span></div>
+    <footer class="site-footer"><div><strong>GasaDecode</strong><span>歌词拆解 · \u5B66\u4E60\u8BB0\u5F55\u4FDD\u5B58\u5728\u6B64\u6D4F\u89C8\u5668</span></div>
       <div class="footer-sources"><a href="https://www.korean.go.kr/kornorms/m/m_regltn.do?regltn_code=0002" target="_blank" rel="noopener noreferrer">\u6807\u51C6\u53D1\u97F3\u4F9D\u636E \u2197</a>
     <a href="${romanizationSource}" target="_blank" rel="noopener noreferrer">\u7F57\u9A6C\u5B57\u89C4\u8303 \u2197</a></div></footer>`;
 }
@@ -3094,7 +3107,10 @@ function review() {
           ${button("save-review-item", "", isPinned ? "✓ 已加入复习列表" : "＋ 加入复习列表",
             `class="text-btn review-save" ${active2(isPinned)}`)}
         </div><div class="practice-prompt">${q.koreanPrompt ? ko(q.prompt) : esc(q.prompt)}
-          ${isSpelling ? `<p class="spelling-gloss">${esc(q.gloss)}</p>` : ""}</div>
+          ${isSpelling ? `<p class="spelling-gloss">${esc(q.gloss)}</p>` : ""}
+          ${answerWord ? `<div class="practice-prompt-audio">
+            ${state.answerCorrect !== null && !q.koreanPrompt ? ko(answerWord.text, "practice-prompt-word") : ""}
+            ${audio(answerWord.text, "听这个词", "听这个词")}</div>` : ""}</div>
         ${isSpelling ? spellingBoard() : `<div class="answer-grid">${q.choices.map((choice, i) => button("answer", i,
           choiceText(choice), `class="answer
            ${state.picked >= 0 && choice === q.answer ? "correct" : ""}
@@ -3102,8 +3118,7 @@ function review() {
         ${state.answerCorrect !== null ? `<div class="action-line"><p role="status">${state.answerCorrect
           ? "答对了！" : `正确答案是 ${choiceText(q.answer)}。已加入待复习。`}</p>
           ${button("next", "", "下一题 →", 'class="primary"')}</div>
-          ${answerWord ? `<p class="media-state">韩字读音 ${ko(answerWord.reading ?? answerWord.pronunciation)} · 罗马字 ${esc(answerWord.romanization)} · ${esc(answerWord.glossZh)}</p>
-            <div class="action-line">${audio(answerWord.text, "听这个词")}</div>` : ""}` : ""}`
+          ${answerWord ? `<p class="media-state">韩字读音 ${ko(answerWord.reading ?? answerWord.pronunciation)} · 罗马字 ${esc(answerWord.romanization)} · ${esc(answerWord.glossZh)}</p>` : ""}` : ""}`
         : `<p class="empty">${emptyMessage}</p>`}</section>
       <div class="inspector">${savedQuestionList()}<section class="panel tool-panel"><h2>\u6B4C\u8BCD\u8BCD\u7EC4 <small>${progress.lyricReview.length}</small></h2>
         ${progress.lyricReview.length ? `<ul class="lyric-review-list">${progress.lyricReview.map((card) => `<li>
@@ -3351,10 +3366,97 @@ function resetLyricSelection() {
   state.lyricInlineOpen = false;
   state.glossDraft = void 0;
 }
+const recognitionLetterLevels = { all: "全部字母", basic: "基础字母", more: "扩展字母" };
+const recognitionWordLevels = { all: "全部难度", open: "无收音", coda: "常见收音", advanced: "进阶组合与音变" };
+
+const letterCards = ["basic", "more"].flatMap((level) => [
+  ["onset", basicInitials], ["vowel", basicVowels]
+].flatMap(([role, basics]) => letters[role]
+  .filter((glyph) => basics.includes(glyph) === (level === "basic"))
+  .map((glyph) => ({
+    id: `letter:${role}:${glyph}`,
+    text: glyph,
+    level,
+    name: jamoInfo(role, glyph).name,
+    role: role === "onset" ? "初声 · 辅音" : "中声 · 元音",
+    romanization: romanizeJamo(role, glyph),
+    sample: role === "onset" ? compose(glyph, "ㅏ") : compose("ㅇ", glyph)
+  }))));
+
+const wordCards = cardWords.map((card) => {
+  const word = lexicon.get(card.text);
+  const reading = card.reading || word?.pronunciation ||
+    analyzeLyrics(card.text, { readings: lyricReadings, dictionary: lexicon.get, connected: [] })[0].tokens[0].annotation.reading;
+  const changed = reading.replaceAll("ː", "").split(/\s*\/\s*/u).some((form) => form !== card.text);
+  return {
+    ...card,
+    romanization: romanizeDictionaryWord(card.text, reading),
+    reading: changed ? reading : "",
+    level: wordCardLevel([...card.text].map(decompose), changed),
+    sourceUrl: card.sourceId ? dictionaryUrl(card.sourceId) : word?.sourceUrl
+  };
+});
+
+function currentRecognitionDeck() {
+  const { mode, topic, letterLevel, wordLevel } = state.recognition;
+  if (mode === "letters") return letterCards.filter((card) => letterLevel === "all" || card.level === letterLevel);
+  const levels = wordLevel === "all" ? ["open", "coda", "advanced"] : [wordLevel];
+  return levels.flatMap((level) => wordCards.filter((card) =>
+    card.level === level && (topic === "all" || card.topic === topic)
+  ));
+}
+
+function recognitionCards() {
+  const { mode, index, flipped, topic, wordLevel, letterLevel } = state.recognition;
+  const lettersMode = mode === "letters";
+  const deck = currentRecognitionDeck();
+  const card = deck[index];
+  const known = new Set(progress.recognizedCards);
+  const knownCount = deck.filter((item) => known.has(item.id)).length;
+  const filter = (id, label, options, selected) => `<label class="recognition-filter" for="${id}">${label}
+    <select id="${id}">${Object.entries(options).map(([value, text]) =>
+      `<option value="${value}" ${value === selected ? "selected" : ""}>${text}</option>`).join("")}</select></label>`;
+  const cardBody = !card || !flipped ? "" : lettersMode
+    ? `<span class="recognition-answer"><span>${ko(card.name)} · ${esc(card.romanization || "不写")}</span>
+        <small>${card.role} · 示例 ${ko(card.sample)}</small></span>`
+    : `<span class="recognition-answer"><span class="recognition-illustration" aria-hidden="true">${card.icon}</span>
+        <strong>${esc(card.gloss)}</strong><small>罗马字 ${esc(card.romanization)}
+          ${card.reading ? ` · 读音 ${ko(card.reading)}` : ""}</small></span>`;
+  return heading("初学认读", '认字卡<span class="title-dot">。</span>', "先看韩字，想一想怎么读，再翻面看答案。") +
+    `<div class="recognition-workspace">
+      <section class="panel tool-panel recognition-options" aria-label="选择卡组">
+        <div class="scope-buttons" role="group" aria-label="选择卡片类型">
+          ${button("recognition-mode", "letters", `字母卡 ${letterCards.length}`, active2(lettersMode))}
+          ${button("recognition-mode", "words", `生活词卡 ${wordCards.length}`, active2(!lettersMode))}
+        </div>
+        ${lettersMode ? filter("recognition-level", "字母范围", recognitionLetterLevels, letterLevel) :
+          filter("recognition-topic", "主题", { all: "全部主题", ...cardTopics }, topic) +
+          filter("recognition-level", "拼读难度", recognitionWordLevels, wordLevel)}
+        <div class="recognition-progress"><p>本组已认识 <strong>${knownCount} / ${deck.length}</strong></p>
+          <progress aria-label="本组已认识的卡片" value="${knownCount}" max="${deck.length || 1}"></progress></div>
+      </section>
+      <section class="panel tool-panel recognition-study" aria-label="认字练习">
+        ${card ? `<p class="recognition-position" role="status">第 ${index + 1} 张 / ${deck.length}</p>
+          ${button("recognition-flip", "", `
+            <span class="recognition-glyph">${ko(card.text)}</span>
+            ${cardBody}<span class="recognition-flip-label">${flipped ? "点击盖回" : "点击翻面"}</span>`,
+            `id="recognition-card" class="recognition-card${flipped ? " is-flipped" : ""}"`)}
+          ${flipped ? `<div class="recognition-answer-actions">
+            ${lettersMode ? audio(card.name, "听名称") + audio(card.sample, "听示例") : audio(card.text, "听发音")}
+            ${button("recognition-known", "", known.has(card.id) ? "✓ 已认识" : "标记认识了", `class="text-btn" ${active2(known.has(card.id))}`)}
+          </div>${card.sourceUrl ? `<a class="recognition-source" href="${esc(card.sourceUrl)}" target="_blank" rel="noopener noreferrer">查词典 ↗</a>` : ""}` : ""}
+          <div class="recognition-navigation">
+            ${button("recognition-step", -1, "← 上一张", `class="text-btn" ${index === 0 ? "disabled" : ""}`)}
+            ${button("recognition-step", 1, index === deck.length - 1 ? "从头练习 ↻" : "下一张 →", `class="primary" ${deck.length === 1 ? "disabled" : ""}`)}
+          </div>` : '<p class="empty">这组暂时没有卡片，可以换一个主题或难度。</p>'}
+      </section>
+    </div>`;
+}
+
 function guide() {
   const open = (page, label) => button("page", page, label, 'class="text-btn guide-link"');
   return heading(
-    "Hangul Decode",
+    "GasaDecode",
     '使用指南<span class="title-dot">。</span>',
     "第一次学韩文，可以先用一个字母找到一个词。也可以直接粘贴想学的歌词。"
   ) + `<div class="guide-content">
@@ -3371,6 +3473,12 @@ function guide() {
       <p class="guide-example" aria-label="从字母到词再拆字">${ko("ㄱ")}<span aria-hidden="true">→</span>${ko("가")}<span aria-hidden="true">→</span>${ko("가방")}<span aria-hidden="true">→</span>${ko("방")}</p>
     </section>
     <div class="guide-grid">
+      <section class="panel tool-panel">
+        <h2>用认字卡开始</h2>
+        <p>在「认字卡」先看韩字，试着读出来，再翻面听发音。字母卡给出字母名称和例音节，生活词卡会显示图示和一个常用中文义项。</p>
+        <p>可以按主题和拼读难度选词。点「标记认识了」，浏览器会记下本组的学习进度。</p>
+        ${open("cards", "打开认字卡 →")}
+      </section>
       <section class="panel tool-panel">
         <h2>拼字与拆字</h2>
         <p>进入「拼字」，依次选初声（开头的辅音）、中声（元音）和终声（收音）。试试 ${ko("ㅎ")} ＋ ${ko("ㅏ")} ＋ ${ko("ㄴ")}，组合结果是 ${ko("한")}。音节没有终声时，选「无收音」。</p>
@@ -3413,8 +3521,12 @@ function guide() {
       <h2 id="guide-sources-title">学习素材来源与收录范围</h2>
       <dl class="guide-source-list">
         <div>
+          <dt>初学认字卡</dt>
+          <dd>本站按生活场景整理 ${wordCards.length} 张入门词卡，另有 ${letterCards.length} 张字母卡。词卡采用单义项短释与表情图示，读音优先参考下列词典资料。课内词量和分级由本站按拼读难度编排。</dd>
+        </div>
+        <div>
           <dt>常用词库</dt>
-          <dd>目前收录 <strong>${words2.length.toLocaleString("zh-CN")} 个词条，分为 ${Object.keys(wordThemes).length} 个学习主题</strong>。这是 Hangul Decode 从学习资料中挑选整理的词库。选词参考韩国国立国语院 2003 年发布的《韩国语学习用词汇表》（原表 5,965 词，韩国公共著作物许可 KOGL 第 1 类）。词条和标音主要来自该院《韩国语基础词典》。中文释义包含本站编写的简释和从韩汉词典摘录、缩写的释义。引用及改编的词典文本采用 CC BY-SA 2.0 KR，具体词条的出处可在词汇详情查看。</dd>
+          <dd>目前收录 <strong>${words2.length.toLocaleString("zh-CN")} 个词条，分为 ${Object.keys(wordThemes).length} 个学习主题</strong>。这是 GasaDecode 从学习资料中挑选整理的词库。选词参考韩国国立国语院 2003 年发布的《韩国语学习用词汇表》（原表 5,965 词，韩国公共著作物许可 KOGL 第 1 类）。词条和标音主要来自该院《韩国语基础词典》。中文释义包含本站编写的简释和从韩汉词典摘录、缩写的释义。引用及改编的词典文本采用 CC BY-SA 2.0 KR，具体词条的出处可在词汇详情查看。</dd>
           <dd class="guide-source-links"><a href="https://www.korean.go.kr/front/etcData/etcDataView.do?etc_seq=71&amp;mn_id=207" target="_blank" rel="noopener noreferrer">韩国语学习用词汇表 ↗</a>
             <a href="https://krdict.korean.go.kr/chn/mainAction" target="_blank" rel="noopener noreferrer">韩国语基础词典 · 韩汉版 ↗</a>
             <a href="https://krdict.korean.go.kr/chn/kboardPolicy/copyRightTermsInfo" target="_blank" rel="noopener noreferrer">词典版权声明 ↗</a>
@@ -3434,7 +3546,7 @@ function guide() {
     </section>
   </div>`;
 }
-var views = { letters: atlas, build: builder, words: vocabulary, review, lyrics, sounds, guide };
+var views = { letters: atlas, build: builder, words: vocabulary, review, lyrics, sounds, cards: recognitionCards, guide };
 var mobile = () => matchMedia("(max-width: 760px)").matches;
 var lyricPortrait = matchMedia("(orientation: portrait)");
 lyricPortrait.addEventListener("change", () => {
@@ -3448,9 +3560,10 @@ function save() {
   }
 }
 function render({ focus, previous = document.activeElement } = {}) {
-  if (state.page === "guide" && location.hash !== "#guide") {
-    history.replaceState(null, "", "#guide");
-  } else if (state.page !== "guide" && location.hash === "#guide") {
+  const pageHash = Object.keys(linkedPages).find((hash) => linkedPages[hash] === state.page);
+  if (pageHash && location.hash !== pageHash) {
+    history.replaceState(null, "", pageHash);
+  } else if (!pageHash && linkedPages[location.hash]) {
     history.replaceState(null, "", location.pathname + location.search);
   }
   const isButton = previous?.matches("button[data-action]");
@@ -3503,8 +3616,9 @@ function runLookup(query) {
   state.listOnly = true;
 }
 window.addEventListener("hashchange", () => {
-  if (location.hash !== "#guide" || state.page === "guide") return;
-  state.page = "guide";
+  const page = linkedPages[location.hash];
+  if (!page || page === state.page) return;
+  state.page = page;
   render({ focus: "#main" });
   window.scrollTo(0, 0);
 });
@@ -3527,6 +3641,29 @@ app.addEventListener("click", (event) => {
         state.wordPage = 0;
       }
       break;
+    case "recognition-mode":
+      Object.assign(state.recognition, { mode: value, index: 0, flipped: false });
+      break;
+    case "recognition-flip":
+      state.recognition.flipped = !state.recognition.flipped;
+      break;
+    case "recognition-step": {
+      const deck = currentRecognitionDeck();
+      state.recognition.index = (state.recognition.index + Number(value) + deck.length) % deck.length;
+      state.recognition.flipped = false;
+      focus = "#recognition-card";
+      break;
+    }
+    case "recognition-known": {
+      const card = currentRecognitionDeck()[state.recognition.index];
+      if (progress.recognizedCards.includes(card.id)) {
+        progress.recognizedCards = progress.recognizedCards.filter((id) => id !== card.id);
+      } else {
+        progress.recognizedCards.push(card.id);
+      }
+      save();
+      break;
+    }
     case "lyric-token": {
       const sameWord = state.lyricLine === Number(left) && state.lyricToken === Number(right);
       state.lyricLine = Number(left);
@@ -3758,6 +3895,14 @@ app.addEventListener("click", (event) => {
 });
 app.addEventListener("change", ({ target }) => {
   switch (target.id) {
+    case "recognition-level":
+      if (state.recognition.mode === "letters") state.recognition.letterLevel = target.value;
+      else state.recognition.wordLevel = target.value;
+      Object.assign(state.recognition, { index: 0, flipped: false });
+      break;
+    case "recognition-topic":
+      Object.assign(state.recognition, { topic: target.value, index: 0, flipped: false });
+      break;
     case "position":
       state.position = target.value;
       break;
