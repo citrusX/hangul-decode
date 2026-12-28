@@ -3557,7 +3557,7 @@ function save() {
     say("\u6D4F\u89C8\u5668\u7981\u7528\u4E86\u672C\u5730\u5B58\u50A8\uFF0C\u5B66\u4E60\u8BB0\u5F55\u4F1A\u5728\u5173\u95ED\u9875\u9762\u65F6\u6E05\u9664\u3002", true);
   }
 }
-function render({ focus, previous = document.activeElement } = {}) {
+function render({ focus, previous = document.activeElement, keepPosition = false } = {}) {
   const pageHash = Object.keys(linkedPages).find((hash) => linkedPages[hash] === state.page);
   if (pageHash && location.hash !== pageHash) {
     history.replaceState(null, "", pageHash);
@@ -3567,6 +3567,7 @@ function render({ focus, previous = document.activeElement } = {}) {
   const isButton = previous?.matches("button[data-action]");
   const key2 = isButton && previous.dataset;
   const currentId = previous?.id;
+  const previousTop = keepPosition ? previous?.getBoundingClientRect().top : undefined;
   const draft = document.querySelector("#decode")?.value;
   const queryDraft = document.querySelector("#word-query")?.value;
   app.innerHTML = shell(views[state.page]());
@@ -3577,12 +3578,20 @@ function render({ focus, previous = document.activeElement } = {}) {
   if (focus) {
     const target = document.querySelector(focus);
     target?.focus({ preventScroll: true });
-    if (focus === "#word-detail" || focus === "#lyric-detail" || focus === "#lyric-lines" || focus === "#sound-example-detail" || focus === "#sound-rule-detail") target?.scrollIntoView({ block: "start" });
+    if (focus === "#word-detail" || focus === "#lyric-lines" || focus === "#sound-example-detail" || focus === "#sound-rule-detail") target?.scrollIntoView({ block: "start" });
     if (focus === "#vocabulary-list") target?.scrollIntoView({ block: "start" });
     if (focus === "#combination-words" || focus === '.letter-tile[aria-pressed="true"]') target?.scrollIntoView({ block: "center" });
     if (focus === "#letter-detail") window.scrollTo(0, 0);
-  } else if (key2) [...app.querySelectorAll("button[data-action]")].find((el) => el.dataset.action === key2.action && el.dataset.value === key2.value)?.focus({ preventScroll: true });
-  else if (currentId) document.getElementById(currentId)?.focus({ preventScroll: true });
+  } else if (key2) {
+    const target = [...app.querySelectorAll("button[data-action]")].find((el) =>
+      el.dataset.action === key2.action && el.dataset.value === key2.value);
+    target?.focus({ preventScroll: true });
+    if (target && previousTop !== undefined) {
+      const offset = target.getBoundingClientRect().top - previousTop;
+      // Removing a detail above this word can move it even without a scroll to the panel.
+      if (Math.abs(offset) > 1) window.scrollBy({ top: offset, behavior: "instant" });
+    }
+  } else if (currentId) document.getElementById(currentId)?.focus({ preventScroll: true });
 }
 function selectLetter(role, letter) {
   if (!letters[role]?.includes(letter) || !letter) return;
@@ -3671,7 +3680,6 @@ app.addEventListener("click", (event) => {
         state.glossDraft = void 0;
       }
       state.lyricInlineOpen = !(lyricPortrait.matches && sameWord && state.lyricInlineOpen);
-      if (lyricPortrait.matches && state.lyricInlineOpen) focus = "#lyric-detail";
       break;
     }
     case "close-lyric-detail":
@@ -3888,7 +3896,7 @@ app.addEventListener("click", (event) => {
     default:
       return;
   }
-  render({ focus, previous: control });
+  render({ focus, previous: control, keepPosition: action === "lyric-token" && lyricPortrait.matches });
   if (focus === "#main") window.scrollTo(0, 0);
 });
 app.addEventListener("change", ({ target }) => {
