@@ -2705,6 +2705,23 @@ function audio(text, label = "\u542C\u53D1\u97F3", accessibleLabel = `${label} $
 function speechStatus() {
   return voice() ? "\u8BBE\u5907\u97E9\u8BED\u8BED\u97F3 \xB7 \u5408\u6210\u6717\u8BFB" : "\u5F53\u524D\u8BBE\u5907\u672A\u63D0\u4F9B\u672C\u5730\u97E9\u8BED\u8BED\u97F3";
 }
+let visitCount = "_";
+async function refreshVisitCount() {
+  try {
+    const response = await fetch("https://raw.githubusercontent.com/citrusX/hangul-decode/traffic-data/visits.json", {
+      cache: "no-cache", credentials: "omit", referrerPolicy: "no-referrer",
+    });
+    if (!response.ok) return;
+    const { visits } = await response.json();
+    if (!Number.isSafeInteger(visits) || visits < 0) return;
+    visitCount = visits.toLocaleString("zh-CN");
+    const count = document.querySelector("#site-visit-count");
+    if (count) count.textContent = visitCount;
+  } catch {
+    // Retain the last displayed value if the public count is temporarily unavailable.
+  }
+}
+
 function shell(content) {
   return `<header class="site-header"><div class="header-inner">
     ${button("page", "letters", '<img class="brand-icon" src="./gasadecode-mark.png" alt="" width="48" height="48"><span>Gasa<span class="brand-accent">Decode</span><small>歌词拆解</small></span>', 'class="brand" aria-label="GasaDecode 字母首页"')}
@@ -2719,7 +2736,7 @@ function shell(content) {
     <main id="main" tabindex="-1">${content}</main>
     <footer class="site-footer"><div><strong>GasaDecode</strong><span>歌词拆解 · \u5B66\u4E60\u8BB0\u5F55\u4FDD\u5B58\u5728\u6B64\u6D4F\u89C8\u5668</span></div>
       <div class="footer-sources"><a href="https://www.korean.go.kr/kornorms/m/m_regltn.do?regltn_code=0002" target="_blank" rel="noopener noreferrer">\u6807\u51C6\u53D1\u97F3\u4F9D\u636E \u2197</a>
-    <a href="${romanizationSource}" target="_blank" rel="noopener noreferrer">\u7F57\u9A6C\u5B57\u89C4\u8303 \u2197</a></div></footer>`;
+    <a href="${romanizationSource}" target="_blank" rel="noopener noreferrer">\u7F57\u9A6C\u5B57\u89C4\u8303 \u2197</a></div><p class="site-singalong">有<span id="site-visit-count">${visitCount}</span>个人在学唱歌🎵</p></footer>`;
 }
 function heading(label, title, description, extra = "") {
   return `<section class="page-intro"><div><div class="eyebrow"><span></span>${label}</div>
@@ -3990,6 +4007,10 @@ watchVoices(() => {
   render();
 });
 render();
+if (location.hostname === "citrusx.github.io" && location.pathname.startsWith("/hangul-decode/")) {
+  void refreshVisitCount();
+  setInterval(refreshVisitCount, 60 * 60 * 1000);
+}
 /*! @license CC BY-SA 2.0 Korea for Korean Basic Dictionary extracts and adaptations.
  * Author: National Institute of Korean Language. https://krdict.korean.go.kr/
  * https://creativecommons.org/licenses/by-sa/2.0/kr/

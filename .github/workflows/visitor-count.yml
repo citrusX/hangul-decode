@@ -1,0 +1,48 @@
+name: Update visitor count
+
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: visitor-count
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read the last seven days of visits
+        env:
+          CLOUDFLARE_ANALYTICS_TOKEN: ${{ secrets.CLOUDFLARE_ANALYTICS_TOKEN }}
+        run: node scripts/fetch-visitor-count.mjs "$RUNNER_TEMP/visits.json"
+      - name: Publish the total to the counter branch
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          branch=refs/heads/traffic-data
+          current=$(git ls-remote --refs origin "$branch")
+          if [[ -n "$current" ]]; then
+            git fetch --no-tags origin "$branch"
+            if git show FETCH_HEAD:visits.json | cmp -s - "$RUNNER_TEMP/visits.json"; then
+              exit 0
+            fi
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          blob=$(git hash-object -w "$RUNNER_TEMP/visits.json")
+          tree=$(printf '100644 blob %s\tvisits.json\n' "$blob" | git mktree)
+          if [[ -n "$current" ]]; then
+            commit=$(git commit-tree "$tree" -p FETCH_HEAD -m "Update seven-day visit total")
+          else
+            commit=$(git commit-tree "$tree" -m "Update seven-day visit total")
+          fi
+          git push origin "$commit:$branch"

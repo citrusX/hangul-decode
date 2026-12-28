@@ -15,5 +15,18 @@
   <div id="app"></div>
   <p id="announcement" class="sr-only" role="status"></p>
   <noscript>请启用 JavaScript 来组合和拆解韩文。</noscript>
+  <!-- Cloudflare Web Analytics. Local previews do not count toward site traffic. -->
+  <script>
+    if (location.hostname === "citrusx.github.io" && location.pathname.startsWith("/hangul-decode/")) {
+      const beacon = document.createElement("script");
+      beacon.type = "module";
+      beacon.src = "https://static.cloudflareinsights.com/beacon.min.js";
+      beacon.dataset.cfBeacon = JSON.stringify({
+        token: "11486fdc1b864be2b5cebc1bff617329",
+        spa: false
+      });
+      document.body.append(beacon);
+    }
+  </script>
 </body>
 </html>

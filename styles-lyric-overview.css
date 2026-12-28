@@ -304,6 +304,7 @@ input { width: 100%; min-width: 0; min-height: 42px; border-radius: 8px; border:
   color: var(--muted); font-size: .77rem;
 }
 .site-footer strong { color: var(--ink); margin-right: 10px; }
+.site-singalong { flex-basis: 100%; color: var(--accent-strong); font-weight: 650; }
 
 .guide-content { display: grid; gap: 14px; }
 .guide-start {
