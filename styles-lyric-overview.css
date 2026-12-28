@@ -401,7 +401,7 @@ input { width: 100%; min-width: 0; min-height: 42px; border-radius: 8px; border:
 .lyric-change a { font-size: .77rem; }
 .lyric-detail { position: sticky; top: 16px; }
 .lyric-detail .section-head { flex-wrap: wrap; gap: 7px; }
-.lyric-detail-inline { position: static; flex: 0 0 100%; min-width: 0; margin: 5px 0 9px; scroll-margin-top: 72px; }
+.lyric-detail-inline { position: static; min-width: 0; margin-top: 8px; scroll-margin-top: 72px; }
 .lyric-detail-inline .lyric-reading-overview { margin-top: 8px; overflow-wrap: anywhere; }
 .lyric-reading-label { display: block; color: var(--muted); font-size: .79rem; font-weight: 500; }
 .lyric-possible-reading { margin-top: 4px; font-weight: 700; }

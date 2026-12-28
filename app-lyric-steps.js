@@ -3302,12 +3302,10 @@ function lyricDetail(token, line, inline) {
 function lyricLineContent({ raw, tokens, phrases }, lineIndex, inline, detail) {
   if (!raw.trim()) return '<div class="lyric-break" aria-hidden="true"></div>';
   const selected = lineIndex === state.lyricLine ? state.lyricToken : -1;
-  const separator = tokens[selected + 1];
-  const detailAfter = separator && !separator.parts && /^[\s\p{P}]+$/u.test(separator.raw) ? selected + 1 : selected;
   const hints = progress.hints;
   return `<div class="lyric-line"><div class="lyric-line-text">${tokens.map((item, tokenIndex) => {
     const pressed = tokenIndex === selected && (!inline || state.lyricInlineOpen);
-    const content = item.parts ? button(
+    return item.parts ? button(
       "lyric-token",
       `${lineIndex}:${tokenIndex}`,
       `${ko(item.raw)}
@@ -3316,8 +3314,8 @@ function lyricLineContent({ raw, tokens, phrases }, lineIndex, inline, detail) {
       `class="lyric-token ${hints && item.annotation?.type ? "has-change" : ""}"
       ${inline ? `aria-expanded="${pressed}"` : active2(pressed)} ${pressed ? 'aria-controls="lyric-detail"' : ""}`
     ) : `<span class="lyric-raw">${esc(item.raw)}</span>`;
-    return content + (inline && selected >= 0 && tokenIndex === detailAfter ? detail : "");
   }).join("")}</div>
+    ${inline && selected >= 0 ? detail : ""}
     ${!inline && hints && phrases.length ? `<div class="lyric-line-notes">${phrases.map((phrase) => soundChange(phrase, tokens.slice(phrase.start, phrase.end + 1).map((item) => item.raw).join(""))).join("")}</div>` : ""}
   </div>`;
 }
